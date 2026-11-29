@@ -26,7 +26,13 @@ fn main() -> Result<()> {
             let mut store = KvStore::open(std::env::current_dir()?)?;
             store.set(key, value)?;
         }
-        Commands::Get { .. } => todo!("implemented in Part 4"),
+        Commands::Get { key } => {
+            let mut store = KvStore::open(std::env::current_dir()?)?;
+            match store.get(key)? {
+                Some(value) => println!("{}", value),
+                None => println!("Key not found"),
+            }
+        }
         Commands::Rm { key } => {
             let mut store = KvStore::open(std::env::current_dir()?)?;
             match store.remove(key) {

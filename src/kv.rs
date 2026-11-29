@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     fs::{File, OpenOptions},
-    io::{BufWriter, Write},
+    io::{BufReader, BufWriter, Write},
     path::PathBuf,
 };
 
@@ -23,9 +23,28 @@ impl KvStore {
             .append(true)
             .open(path.join("kvs.log"))?;
 
+        let reader = BufReader::new(File::open(path.join("kvs.log"))?);
+
+        let mut index = HashMap::new();
+
+        // Replay the log one command at a time. The BufReader reads the file in chunks
+        // (few system calls), and the stream deserializer yields one Command at a time,
+        // so memory stays constant regardless of log size.
+        let stream = serde_json::Deserializer::from_reader(reader).into_iter::<Command>();
+        for cmd in stream {
+            match cmd? {
+                Command::Set { key, value } => {
+                    index.insert(key, value);
+                }
+                Command::Rm { key } => {
+                    index.remove(&key);
+                }
+            }
+        }
+
         Ok(KvStore {
             log: BufWriter::new(file),
-            index: HashMap::new(),
+            index,
         })
     }
 
@@ -44,8 +63,8 @@ impl KvStore {
     }
 
     /// Get the string value of a string key. Returns `None` if the key doesn't exist.
-    pub fn get(&mut self, _key: String) -> Result<Option<String>> {
-        todo!()
+    pub fn get(&mut self, key: String) -> Result<Option<String>> {
+        Ok(self.index.get(&key).cloned())
     }
 
     /// Remove a given key. Errors if the key doesn't exist.
